@@ -40,8 +40,19 @@ jobs:
           # rapporten (typsnitt, PDF) och de UI-prov som hängt sig bara på Windows. Windows-minuter räknas
           # dubbelt i ett privat repo, och hela sviten tog 10 av 16 min (2026-11-15).
           $prov = if ("${{ inputs.alla_prov }}" -eq "true") { @("tests") } else { @("tests/core", "tests/camera", "tests/share", "tests/storage", "tests/devices", "tests/report", "tests/ui/test_window_cleanup.py", "tests/ui/test_forms.py") }
-          pytest @prov -q --maxfail=25 --tb=line -rf --timeout=300 --timeout-method=thread 2>&1
+          pytest @prov -q --maxfail=25 --tb=line -rf --timeout=300 --timeout-method=thread 2>&1 | Tee-Object -FilePath tests.log
           exit $LASTEXITCODE
+
+      - name: Felrelease
+        # The job log is only reachable through GitHub's blob storage; a release fel-<run> carries the end of the
+        # test output to tools that read releases (lopanalys.py reads it and deletes it).
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tail = if (Test-Path tests.log) { (Get-Content tests.log -Tail 150) -join "`n" } else { "no tests.log: the failure came before the tests" }
+          gh release create "fel-${{ github.run_id }}" --prerelease --title "fel-${{ github.run_id }}" --notes "$tail"
 
       - name: Pose-modellen
         shell: pwsh
